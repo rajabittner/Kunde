@@ -1,0 +1,516 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Adventure Kids – Formular/PDF-Builder</title>
+  <meta name="description" content="Baustein-Formular als PDF generieren, Vorschau eingeschränkt, Vollversion nach PayPal-Zahlung." />
+  <!-- UI-Schrift -->
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;600;700&display=swap" rel="stylesheet">
+  <!-- jsPDF -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" crossorigin="anonymous"></script>
+  <!-- PayPal JS SDK (Sandbox). Für Live: client-id ersetzen. -->
+  <script src="https://www.paypal.com/sdk/js?client-id=sb&currency=EUR"></script>
+  <style>
+    :root{
+      --ink:#0f172a; --muted:#64748b; --line:#e5e7eb;
+      --brand:#7c3aed; --brand2:#22c55e; --brand3:#06b6d4; --brand4:#f59e0b; --brand5:#ef4444;
+      --card:#ffffffcc;
+    }
+    *{ box-sizing:border-box }
+    html,body{ height:100% }
+    body{
+      margin:0; color:var(--ink);
+      font:16px/1.6 "Fredoka", system-ui, -apple-system, Segoe UI, Roboto, Ubuntu, "Helvetica Neue", Arial;
+      background:
+        radial-gradient(1200px 600px at -10% -10%, #e0f2fe 0, transparent 70%),
+        radial-gradient(800px 500px at 110% 10%, #fee2e2 0, transparent 70%),
+        radial-gradient(1000px 600px at 50% 110%, #fef3c7 0, transparent 65%),
+        linear-gradient(180deg,#fff,#f8fafc);
+      overflow-x:hidden;
+    }
+    header{ position:sticky; top:0; z-index:10; backdrop-filter:saturate(120%) blur(10px);
+      background:linear-gradient(90deg,#ffffffcc,#f5f3ffcc,#ecfeffcc); border-bottom:1px solid var(--line); padding:14px 0 }
+    .wrap{ max-width:1200px; margin:0 auto; padding:0 16px }
+    h1{ margin:0; font-size: clamp(22px, 2.8vw, 34px); font-weight:800; letter-spacing:.2px; display:flex; align-items:center; gap:10px }
+    h1 .logo{ width:40px; height:40px; border-radius:12px; display:inline-grid; place-items:center; color:#fff; font-weight:800; background:conic-gradient(from 180deg, var(--brand), var(--brand3), var(--brand4), var(--brand5), var(--brand)); box-shadow:0 6px 20px rgba(124,58,237,.3) }
+    .grid{ display:grid; gap:16px }
+    @media(min-width:1024px){ .grid-3{ grid-template-columns:2fr 1fr } }
+    .card{ background:var(--card); border:1px solid var(--line); border-radius:22px; box-shadow:0 8px 30px rgba(31,41,55,.06) }
+    .pad{ padding:16px }
+    .title{ font-weight:800; font-size:19px; margin-bottom:10px; display:flex; align-items:center; gap:8px }
+    .title .emoji{ font-size:22px }
+    .pill{ display:flex; align-items:center; gap:8px; padding:12px 14px; background:linear-gradient(180deg,#fff,#f8fafc); border:1px solid var(--line); border-radius:999px; box-shadow:0 1px 1px rgba(0,0,0,.05); cursor:grab; transition:.2s transform }
+    .pill:hover{ transform:translateY(-1px) scale(1.01) }
+    .pill.dragging{ opacity:.6; animation: wiggle .6s ease-in-out infinite }
+    @keyframes wiggle{ 0%,100%{ transform:rotate(-1deg) } 50%{ transform:rotate(1deg) } }
+    .btn{ display:inline-flex; align-items:center; justify-content:center; gap:8px; border-radius:16px; padding:12px 16px; border:1px solid var(--line); background:#fff; cursor:pointer; font-weight:700; transition:transform .12s ease, box-shadow .2s; box-shadow:0 4px 0 #e2e8f0 }
+    .btn:active{ transform:translateY(2px); box-shadow:0 2px 0 #e2e8f0 }
+    .btn.primary{ background:linear-gradient(90deg,var(--brand),#8b5cf6); color:#fff; border-color:transparent; box-shadow:0 10px 20px rgba(124,58,237,.25) }
+    .btn.success{ background:linear-gradient(90deg,#16a34a,var(--brand2)); color:#fff; border-color:transparent; box-shadow:0 10px 20px rgba(34,197,94,.25) }
+    .btn.warning{ background:linear-gradient(90deg,#f59e0b,#f97316); color:#111827; border-color:transparent }
+    .btn:disabled{ opacity:.5; cursor:not-allowed; box-shadow:none }
+    .muted{ color:var(--muted) }
+    .input{ width:100%; border:1px solid var(--line); border-radius:14px; padding:12px 14px; background:#fff }
+    .kudo{ display:inline-flex; align-items:center; gap:8px; font-size:13px; background:#eef2ff; border:1px solid #e0e7ff; padding:6px 10px; border-radius:999px }
+    .stack{ display:flex; flex-direction:column; gap:12px }
+    .row{ display:flex; gap:10px; align-items:center }
+    .list{ display:flex; flex-direction:column; gap:12px }
+    .droplist{ min-height:180px; padding:12px; border:2px dashed #c7d2fe; border-radius:18px; background:linear-gradient(180deg,#fff,#f8fafc) }
+    .hr{ height:1px; background:var(--line); margin:12px 0 }
+    .preview li.blurred{ filter:blur(2.5px); user-select:none }
+    .badge{ font-size:12px; border:1px solid var(--line); background:#f8fafc; padding:2px 10px; border-radius:999px }
+    .float{ animation: float 3s ease-in-out infinite }
+    @keyframes float{ 0%,100%{ transform:translateY(0) } 50%{ transform:translateY(-6px) } }
+    .pulse{ animation:pulse 1.6s ease-in-out infinite }
+    @keyframes pulse{ 0%,100%{ box-shadow:0 0 0 0 rgba(34,197,94,.4) } 50%{ box-shadow:0 0 0 10px rgba(34,197,94,0) } }
+    .rainbow{ background:linear-gradient(90deg,var(--brand),var(--brand3),var(--brand4),var(--brand5)); -webkit-background-clip:text; color:transparent }
+    canvas#confetti{ position:fixed; inset:0; pointer-events:none; z-index:50; transition:opacity .6s ease }
+  </style>
+</head>
+<body>
+  <canvas id="confetti"></canvas>
+  <header>
+    <div class="wrap row" style="justify-content:space-between">
+      <h1><span class="logo">AK</span> ADVENTURE KIDS – <span class="rainbow">Abenteuerheft-Builder</span></h1>
+      <span class="kudo float">✨ Demo Bittnerconsulting und PayPal DEMO</span>
+    </div>
+  </header>
+
+  <main class="wrap grid grid-3" style="margin-top:16px">
+    <section class="stack">
+      <div class="card pad">
+        <div class="title"><span class="emoji">🧩</span> 1) Bausteine auswählen</div>
+        <div id="catalog" class="grid" style="grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); gap:12px"></div>
+      </div>
+
+      <div class="card pad">
+        <div class="title"><span class="emoji">🎛️</span> 2) Reihenfolge ändern (Drag & Drop) & Entfernen</div>
+        <div id="selectedList" class="droplist list"></div>
+      </div>
+    </section>
+
+    <aside class="stack">
+      <div class="card pad">
+        <div class="title"><span class="emoji">📝</span> Details</div>
+        <label class="muted" for="childName">Name des Kindes (optional)</label>
+        <input id="childName" class="input" placeholder="z. B. Mia" />
+        <div class="hr"></div>
+        <div class="row">
+          <input id="coupon" class="input" placeholder="Gutscheincode" style="flex:1" />
+          <span class="badge">Demo: ADVENTURE10</span>
+        </div>
+        <div class="row" style="justify-content:space-between; margin-top:8px">
+          <div>Zwischensumme:</div>
+          <div id="subtotal" class="muted">0,00 €</div>
+        </div>
+        <div class="row" style="justify-content:space-between">
+          <div>Rabatt:</div>
+          <div id="discount" class="muted">0,00 €</div>
+        </div>
+        <div class="row" style="justify-content:space-between; font-weight:800; font-size:18px">
+          <div>Gesamt:</div>
+          <div id="total">0,00 €</div>
+        </div>
+
+        <div id="preCheckout" class="stack" style="margin-top:10px">
+          <button id="goCheckout" class="btn primary pulse" disabled>Zur Kasse</button>
+          <div class="muted" style="font-size:12px">Tipp: Wenn der Gesamtbetrag 0,00 € ist, wird automatisch freigeschaltet.</div>
+        </div>
+
+        <div id="checkout" class="stack" style="display:none; margin-top:10px">
+          <div class="muted" style="font-size:14px">Bezahlen mit PayPal (Sandbox). Ersetze <code>client-id</code> im &lt;script&gt; für Live.</div>
+          <div id="paypal-container"></div>
+          <button id="simulatePay" class="btn warning" title="Nur für lokale Tests – setzt 'bezahlt' auf wahr">💡 Zahlung simulieren (Test)</button>
+        </div>
+
+        <div class="stack" style="margin-top:10px">
+          <button id="previewPdf" class="btn">👀 Vorschau-PDF (abgespeckt)</button>
+          <button id="fullPdf" class="btn success" disabled>✅ Volles PDF herunterladen (nach Zahlung)</button>
+          <button id="resetOrder" class="btn" style="display:none">🔄 Neues Heft starten</button>
+        </div>
+      </div>
+
+      <div class="card pad">
+        <div class="title"><span class="emoji">👓</span> Live-Vorschau</div>
+        <div id="preview" class="preview"></div>
+      </div>
+    </aside>
+  </main>
+
+  <section class="wrap card pad" style="margin-top:16px">
+    <div class="title"><span class="emoji">🚀</span> So funktioniert’s</div>
+    <ol>
+      <li>Bausteine aus dem Katalog wählen → „Hinzufügen“.</li>
+      <li>Reihenfolge in der Liste per Drag & Drop anpassen; Elemente lassen sich entfernen.</li>
+      <li>Optional den Namen des Kindes eingeben.</li>
+      <li>„Zur Kasse“ → PayPal bezahlen (oder „Zahlung simulieren“ zum Testen).</li>
+      <li>Volles PDF steht danach zum Download bereit. Änderungen sind gesperrt.</li>
+    </ol>
+  </section>
+
+  <footer class="wrap">
+    Demo-Programm. Ersetzt keine rechtlichen Pflichtangaben. © Adventure Kids by Bittnerconsulting
+  </footer>
+
+  <script>
+  // ---------- Daten ----------
+  const ALL_BLOCKS = [
+    { id: "transport-plane", type: "Transport", title: "✈️ Flugzeug", color:'#a78bfa', tasks: [
+      "Finde deine Sitznummer.", "Wie viele Sitzreihen hat das Flugzeug?", "Male dein Flugzeug ins Heft.",
+    ]},
+    { id: "transport-car", type: "Transport", title: "🚗 Auto", color:'#60a5fa', tasks: [
+      "Wie viele Reifen hat euer Auto?", "Wer sitzt vorne, wer hinten?",
+    ]},
+    { id: "country-it", type: "Land", title: "🇮🇹 Italien", color:'#34d399', tasks: [
+      "Für welches Essen ist Italien weltbekannt?", "Zähle drei italienische Wörter auf.",
+    ]},
+    { id: "country-es", type: "Land", title: "🇪🇸 Spanien", color:'#f59e0b', tasks: [
+      "Wie sagt man 'Hallo' auf Spanisch?", "Zeichne die Flagge Spaniens.",
+    ]},
+    { id: "place-pisa", type: "Ort", title: "🗼 Pisa", color:'#fb7185', tasks: [
+      "Mache ein Foto vom Schiefen Turm von Pisa.", "Wie viele Stockwerke siehst du?",
+    ]},
+    { id: "place-venice", type: "Ort", title: "🛶 Venedig", color:'#22d3ee', tasks: [
+      "Wie heißen die Boote in Venedig?", "Zähle drei Brücken, die du siehst.",
+    ]},
+    { id: "bonus", type: "Spezial", title: "🧠 Rätsel & Spiele", color:'#f472b6', tasks: [
+      "Verbinde die Punkte zu einem Bild.", "Finde fünf Unterschiede.",
+    ]},
+  ];
+
+  const EUR = new Intl.NumberFormat('de-DE', { style:'currency', currency:'EUR' });
+  const PRICE_PER_BLOCK = 1.5;
+
+  // ---------- State ----------
+  const state = {
+    selected: [],       // aktuelle Auswahl (vor Kauf veränderbar)
+    locked: null,       // nach Kauf: eingefrorene IDs
+    paid: false,
+    showCheckout: false,
+    childName: '',
+    coupon: '',
+    lockedCoupon: ''    // beim Kauf eingefrorener Gutschein
+  };
+
+  // ---------- DOM ----------
+  const $ = (sel) => document.querySelector(sel);
+  const catalogEl = $('#catalog');
+  const selectedListEl = $('#selectedList');
+  const childNameEl = $('#childName');
+  const couponEl = $('#coupon');
+  const subtotalEl = $('#subtotal');
+  const discountEl = $('#discount');
+  const totalEl = $('#total');
+  const goCheckoutBtn = $('#goCheckout');
+  const preCheckoutBox = $('#preCheckout');
+  const checkoutBox = $('#checkout');
+  const paypalBox = $('#paypal-container');
+  const simulatePayBtn = $('#simulatePay');
+  const previewPdfBtn = $('#previewPdf');
+  const fullPdfBtn = $('#fullPdf');
+  const resetOrderBtn = $('#resetOrder');
+  const previewEl = $('#preview');
+  const confettiCanvas = $('#confetti');
+  const ctx = confettiCanvas.getContext('2d');
+
+  // ---------- Helpers ----------
+  const findBlock = (id) => ALL_BLOCKS.find(b => b.id === id);
+  const activeIds = () => state.paid ? (state.locked || []) : state.selected;
+  const activeBlocks = () => activeIds().map(findBlock).filter(Boolean);
+
+  const calcSubtotal = () => activeBlocks().length * PRICE_PER_BLOCK;
+  const getCoupon = () => state.paid ? state.lockedCoupon : state.coupon;
+  const calcDiscount = () => (getCoupon().trim().toUpperCase() === 'ADVENTURE10') ? Math.min(calcSubtotal(), 10) : 0;
+  const calcTotal = () => Math.max(0, calcSubtotal() - calcDiscount());
+  const money = (n) => EUR.format(n);
+
+  function setPaid(v){
+    state.paid = v;
+    if (v){
+      // Auswahl & Gutschein einfrieren
+      state.locked = state.selected.slice();
+      state.lockedCoupon = state.coupon;
+      state.showCheckout = false;
+      boom();
+    }
+    render();
+  }
+
+  // ---------- Konfetti ----------
+  function resizeCanvas(){ confettiCanvas.width = innerWidth; confettiCanvas.height = innerHeight; }
+  addEventListener('resize', resizeCanvas); resizeCanvas();
+  let particles=[]; let raf=null;
+  function boom(){
+    confettiCanvas.style.opacity = 1;
+    const N = 160;
+    particles = Array.from({length: N}, (_,i)=>({
+      x: innerWidth/2 + (Math.random()*220-110),
+      y: innerHeight*0.35 + (Math.random()*60-30),
+      r: 3 + Math.random()*5,
+      vx: (Math.random()*2-1)*2.2,
+      vy: 2 + Math.random()*3.5,
+      a: Math.random()*Math.PI*2,
+      c: ['#8b5cf6','#22c55e','#06b6d4','#f59e0b','#ef4444','#f472b6'][i%6],
+      settled: false
+    }));
+    cancelAnimationFrame(raf);
+    const settleY = innerHeight - 6;
+    const tick = ()=>{
+      ctx.clearRect(0,0,confettiCanvas.width,confettiCanvas.height);
+      let settled = 0;
+      for (const p of particles){
+        if (!p.settled){
+          p.vy += 0.06;
+          p.x += p.vx + Math.cos(p.a)*0.6;
+          p.y += p.vy;
+          p.a += 0.05;
+          if (p.y >= settleY){ p.y = settleY; p.vx=0; p.vy=0; p.settled = true; }
+        } else { settled++; }
+        ctx.fillStyle = p.c; ctx.beginPath(); ctx.arc(p.x,p.y,p.r,0,Math.PI*2); ctx.fill();
+      }
+      if (settled >= particles.length){
+        setTimeout(()=>{ confettiCanvas.style.opacity = 0; setTimeout(()=> ctx.clearRect(0,0,confettiCanvas.width,confettiCanvas.height), 650); }, 800);
+        return;
+      }
+      raf = requestAnimationFrame(tick);
+    };
+    tick();
+  }
+
+  // ---------- Render: Katalog ----------
+  function renderCatalog(){
+    const groups = {};
+    for (const b of ALL_BLOCKS){ (groups[b.type] ||= []).push(b); }
+    catalogEl.innerHTML = '';
+    for (const [group, list] of Object.entries(groups)){
+      const wrap = document.createElement('div');
+      wrap.className = 'card pad stack';
+      wrap.innerHTML = `<div class="row" style="justify-content:space-between"><div class="badge">${group}</div>${state.paid?'<span class="badge">🔒 gesperrt</span>':''}</div>`;
+      const listBox = document.createElement('div'); listBox.className='stack';
+      for (const b of list){
+        const row = document.createElement('div'); row.className='row';
+        row.innerHTML = `<div class="pill" style="flex:1; border-left:10px solid ${b.color}"><span>${b.title}</span></div>`;
+        const addBtn = document.createElement('button'); addBtn.className='btn'; addBtn.textContent='Hinzufügen';
+        addBtn.onclick = () => {
+          if(state.paid){ alert('Nach der Zahlung ist dieses Heft fixiert. Starte ein neues Heft, um Änderungen vorzunehmen.'); return; }
+          if(!state.selected.includes(b.id)){ state.selected.push(b.id); render(); }
+        };
+        if (state.paid){ addBtn.disabled = true; addBtn.title = 'Nach der Zahlung gesperrt'; }
+        row.appendChild(addBtn); listBox.appendChild(row);
+      }
+      wrap.appendChild(listBox); catalogEl.appendChild(wrap);
+    }
+  }
+
+  // ---------- Drag & Drop ----------
+  let dragId = null;
+  function attachDragEvents(itemEl){
+    if (state.paid) return; // gesperrt
+    itemEl.addEventListener('dragstart', (e)=>{ dragId = itemEl.dataset.id; itemEl.classList.add('dragging'); e.dataTransfer.setData('text/plain', dragId); });
+    itemEl.addEventListener('dragend', ()=>{ dragId = null; itemEl.classList.remove('dragging'); });
+  }
+  selectedListEl.addEventListener('dragover', (e)=>{ if(!state.paid) e.preventDefault(); });
+  selectedListEl.addEventListener('drop', (e)=>{
+    if (state.paid) return;
+    e.preventDefault();
+    const id = e.dataTransfer.getData('text/plain') || dragId; if(!id) return;
+    const children = Array.from(selectedListEl.querySelectorAll('.pill'));
+    let insertIndex = children.length;
+    for (let i=0;i<children.length;i++){
+      const box = children[i].getBoundingClientRect();
+      if (e.clientY < box.top + box.height/2){ insertIndex = i; break; }
+    }
+    const curIndex = state.selected.indexOf(id); if(curIndex === -1) return;
+    const arr = state.selected.slice(); arr.splice(curIndex,1); if(insertIndex > curIndex) insertIndex--; arr.splice(insertIndex,0,id);
+    state.selected = arr; render();
+  });
+
+  // ---------- Render: Auswahl & Preview ----------
+  function renderSelected(){
+    selectedListEl.innerHTML = '';
+    const ids = activeIds();
+    if (ids.length === 0){
+      const tip = document.createElement('div'); tip.className='muted'; tip.textContent='Ziehe Bausteine hierher oder nutze „Hinzufügen“.'; selectedListEl.appendChild(tip); return;
+    }
+    for (const id of ids){
+      const b = findBlock(id);
+      const row = document.createElement('div'); row.className = 'row';
+      const pill = document.createElement('div'); pill.className='pill'; pill.style.borderLeft = `10px solid ${b.color}`; pill.textContent = `${b.title}`;
+      if (!state.paid){ pill.setAttribute('draggable','true'); pill.dataset.id=id; attachDragEvents(pill); }
+      const rm = document.createElement('button'); rm.className='btn'; rm.textContent='Entfernen';
+      rm.onclick = ()=>{ if(state.paid){ alert('Nach der Zahlung gesperrt.'); return; } state.selected = state.selected.filter(x=>x!==id); render(); };
+      if (state.paid){ rm.disabled = true; rm.title='Nach der Zahlung gesperrt'; }
+      row.appendChild(pill); row.appendChild(rm); selectedListEl.appendChild(row);
+    }
+  }
+
+  function renderPreview(){
+    const full = state.paid; previewEl.innerHTML = '';
+    const head = document.createElement('div');
+    const status = full?'<span class="badge">✅ Freigeschaltet & gesperrt</span>':'<span class="badge">🔒 Abgespeckt</span>';
+    head.innerHTML = `<div class="row" style="justify-content:space-between"><div><div class="muted" style="font-size:12px">Vorschau</div><div style="font-weight:800">Mein Abenteuerheft ${state.childName?('für '+escapeHtml(state.childName)):''}</div></div>${status}</div>`;
+    previewEl.appendChild(head);
+    const blocks = activeBlocks();
+    if (blocks.length===0){ const p=document.createElement('p'); p.className='muted'; p.textContent='Füge links Bausteine hinzu, um die Vorschau zu sehen.'; previewEl.appendChild(p); return; }
+    const list = document.createElement('div');
+    blocks.forEach((b, idx)=>{
+      const box = document.createElement('div'); box.style.marginTop='10px'; box.style.borderLeft=`10px solid ${b.color}`; box.style.paddingLeft='10px';
+      const title = document.createElement('div'); title.style.fontWeight='800'; title.textContent = `${idx+1}. ${b.title}`; box.appendChild(title);
+      const ul = document.createElement('ul'); ul.style.margin='4px 0 0 20px';
+      const showTasks = full ? b.tasks : b.tasks.slice(0,1);
+      showTasks.forEach(t=>{ const li=document.createElement('li'); if(!full) li.className='blurred'; li.textContent=t; ul.appendChild(li); });
+      if(!full){ const hint=document.createElement('div'); hint.className='muted'; hint.style.fontSize='12px'; hint.textContent='(Mehr Inhalte nach Bezahlung sichtbar)'; box.appendChild(hint); }
+      box.appendChild(ul); list.appendChild(box);
+    });
+    previewEl.appendChild(list);
+  }
+
+  // ---------- Summen & Buttons ----------
+  function renderTotals(){
+    subtotalEl.textContent = money(calcSubtotal());
+    discountEl.textContent = '−' + money(calcDiscount());
+    totalEl.textContent = money(calcTotal());
+    goCheckoutBtn.disabled = state.selected.length === 0 || state.paid;
+    // Eingaben sperren nach Kauf
+    couponEl.disabled = state.paid;
+    childNameEl.disabled = state.paid;
+    fullPdfBtn.disabled = !state.paid || activeBlocks().length===0;
+    // Sichtbarkeit
+    preCheckoutBox.style.display = state.paid ? 'none' : '';
+    checkoutBox.style.display  = (state.showCheckout && !state.paid) ? 'flex' : 'none';
+    resetOrderBtn.style.display = state.paid ? 'inline-flex' : 'none';
+  }
+
+  // ---------- PayPal ----------
+  let paypalButtons = null;
+  function ensurePaypal(){
+    if(!state.showCheckout || state.paid) return;
+    checkoutBox.style.display = 'flex'; checkoutBox.style.flexDirection = 'column';
+    paypalBox.innerHTML = '';
+    const totalNow = calcTotal();
+    if (totalNow === 0){ setPaid(true); return; }
+    if (window.paypal){
+      paypalButtons = window.paypal.Buttons({
+        style: { layout: 'horizontal', color: 'gold', shape: 'pill', label: 'paypal' },
+        createOrder: (data, actions) => actions.order.create({ purchase_units: [{ amount: { value: totalNow.toFixed(2) } }] }),
+        onApprove: (data, actions) => actions.order.capture().then(()=> setPaid(true)),
+        onError: (err)=>{ console.error(err); alert('PayPal-Fehler (siehe Konsole). Du kannst zum Test die Zahlung simulieren.'); }
+      });
+      try { paypalButtons.render('#paypal-container'); } catch(e){ console.error(e); }
+    }
+  }
+
+  // ---------- PDF: Unicode-Font (Noto Sans) ----------
+  let pdfFontReady = false;
+  async function ensurePdfFont(doc){
+    if (pdfFontReady) { doc.setFont('NotoSans','normal'); return true; }
+    try {
+      const url = 'https://cdn.jsdelivr.net/gh/googlefonts/noto-fonts/hinted/ttf/NotoSans/NotoSans-Regular.ttf';
+      const res = await fetch(url);
+      if (!res.ok) throw new Error('Font download failed');
+      const buf = await res.arrayBuffer();
+      const b64 = arrayBufferToBase64(buf);
+      doc.addFileToVFS('NotoSans-Regular.ttf', b64);
+      doc.addFont('NotoSans-Regular.ttf', 'NotoSans', 'normal');
+      doc.setFont('NotoSans','normal');
+      pdfFontReady = true;
+      return true;
+    } catch (e){
+      console.warn('Unicode-Font konnte nicht geladen werden. Fallback auf Helvetica.', e);
+      doc.setFont('helvetica','normal');
+      return false;
+    }
+  }
+  function arrayBufferToBase64(buffer){
+    let binary = ''; const bytes = new Uint8Array(buffer);
+    for (let i=0;i<bytes.byteLength;i++) binary += String.fromCharCode(bytes[i]);
+    return btoa(binary);
+  }
+  function stripEmojis(s){
+    if(!s) return '';
+    return s
+      .replace(/[\u2700-\u27BF]|\u24C2|[\uE000-\uF8FF]|[\uD83C-\uDBFF][\uDC00-\uDFFF]/g,'')
+      .replace(/[\u200C\u200D\uFE0E\uFE0F]/g,'')
+      .trim();
+  }
+  function hexToRgb(hex){ hex = hex.replace('#',''); const n = parseInt(hex,16); return { r:(n>>16)&255, g:(n>>8)&255, b:n&255 } }
+
+  // ---------- PDF erzeugen ----------
+  async function generatePdf(full){
+    const blocks = activeBlocks();
+    if (blocks.length === 0){ alert('Bitte zuerst Bausteine wählen.'); return; }
+    const { jsPDF } = window.jspdf;
+    const doc = new jsPDF({ unit:'pt', format:'a4' });
+    await ensurePdfFont(doc);
+
+    const margin = 48, lh = 18;
+    const pageW = doc.internal.pageSize.getWidth(), pageH = doc.internal.pageSize.getHeight();
+    const today = new Date().toLocaleDateString('de-DE');
+
+    // Titelband
+    doc.setFillColor(124,58,237); doc.rect(0,0,pageW,60,'F');
+    doc.setFillColor(6,182,212); doc.rect(0,60,pageW,10,'F');
+
+    doc.setTextColor(255,255,255); doc.setFont(undefined,'bold'); doc.setFontSize(22);
+    doc.text('Adventure Kids – Mein Abenteuerheft', margin, 38);
+    doc.setTextColor(31,41,55); doc.setFont(undefined,'normal'); doc.setFontSize(12);
+    if (state.childName) doc.text('für ' + stripEmojis(state.childName), margin, 100);
+    doc.text('Datum: ' + today, margin, 118);
+
+    let y = 160;
+    blocks.forEach((b, idx)=>{
+      if (y > pageH - 120) { doc.addPage(); y = margin; doc.setFont(undefined,'normal'); }
+      const c = hexToRgb(b.color);
+      doc.setFillColor(c.r, c.g, c.b); doc.rect(margin-8, y-12, 6, 24, 'F');
+      doc.setFont(undefined,'bold'); doc.setFontSize(16);
+      const safeTitle = stripEmojis(b.title);
+      doc.text(`${idx+1}. ${safeTitle}`, margin, y);
+      y+=10; doc.setFont(undefined,'normal'); doc.setFontSize(12);
+      const tasks = full ? b.tasks : b.tasks.slice(0,1);
+      tasks.forEach(t=>{
+        const text = full ? `- ${t}` : `- ${t} (... freigeschaltet nach Kauf)`;
+        const lines = doc.splitTextToSize(text, pageW - margin*2);
+        lines.forEach(line=>{ if (y > pageH - 72){ doc.addPage(); y = margin; } doc.text(line, margin, y); y += lh; });
+        if (full){ if (y > pageH - 72){ doc.addPage(); y = margin; }
+          doc.setDrawColor(200); doc.rect(margin, y, pageW - margin*2, 24); y += 36; }
+      }); y += 8;
+    });
+
+    // Seitenzahlen
+    const pageCount = doc.getNumberOfPages();
+    for (let i=1; i<=pageCount; i++){
+      doc.setPage(i); doc.setFontSize(10); doc.setTextColor(100);
+      doc.text(String(i)+'/'+String(pageCount), pageW - margin, pageH - 20, { align:'right' });
+    }
+    const fn = `Abenteuerheft-${new Date().toISOString().slice(0,10)}.pdf`;
+    doc.save(fn);
+  }
+
+  // ---------- Events ----------
+  childNameEl.addEventListener('input', ()=>{ state.childName = childNameEl.value; renderPreview(); });
+  couponEl.addEventListener('input', ()=>{ state.coupon = couponEl.value; renderTotals(); if(state.showCheckout) ensurePaypal(); });
+  goCheckoutBtn.addEventListener('click', ()=>{ state.showCheckout = true; preCheckoutBox.style.display='none'; ensurePaypal(); });
+  simulatePayBtn.addEventListener('click', ()=> setPaid(true));
+  previewPdfBtn.addEventListener('click', ()=> generatePdf(false));
+  fullPdfBtn.addEventListener('click', ()=> generatePdf(true));
+  resetOrderBtn.addEventListener('click', ()=>{
+    if(confirm('Neues Heft starten? Aktuelle freigeschaltete Auswahl wird verworfen.')){
+      state.selected = []; state.locked = null; state.paid = false;
+      state.coupon = ''; state.lockedCoupon = '';
+      state.childName = ''; childNameEl.value = '';
+      state.showCheckout = false;
+      render();
+    }
+  });
+
+  // ---------- Render Root ----------
+  function render(){
+    renderCatalog(); renderSelected(); renderPreview(); renderTotals(); if (state.showCheckout) ensurePaypal();
+  }
+  function escapeHtml(s){ return s.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;','\'':'&#39;'}[c])); }
+
+  render();
+  </script>
+</body>
+</html>
